@@ -114,6 +114,7 @@ class WatchService : Service() {
             (getSystemService(Context.CONNECTIVITY_SERVICE) as android.net.ConnectivityManager)
                 .registerDefaultNetworkCallback(netCb)
         } catch (e: Throwable) { }
+        worker.execute { UsageInfo.grant(applicationContext) }
         post("start")
         val pm = getSystemService(Context.POWER_SERVICE) as android.os.PowerManager
         if (pm.isInteractive) h.postDelayed(tick, TICK_MS)

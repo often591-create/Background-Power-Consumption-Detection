@@ -10,6 +10,7 @@ object Report {
         sb.append("機型: ${Build.MODEL}  系統: ${Build.DISPLAY}  Android ${Build.VERSION.RELEASE}\n")
         sb.append("自動門檻: 熄屏 ${Prefs.offMa(c)} mA / 亮屏 ${Prefs.onMa(c)} mA\n\n")
         sb.append("== 本機分析結論 ==\n").append(Analyzer.analyze(c).text()).append("\n\n")
+        sb.append("== 過去 24 小時各 App 前景使用時間 ==\n").append(UsageInfo.top(c)).append("\n\n")
         val ms = Prefs.of(c).getString("measures", "") ?: ""
         if (ms.isNotBlank()) sb.append("== 手動量測紀錄 ==\n").append(ms).append("\n\n")
         sb.append("== 樣本（最近 $samples 筆）==\n").append(Store.HEADER).append("\n")

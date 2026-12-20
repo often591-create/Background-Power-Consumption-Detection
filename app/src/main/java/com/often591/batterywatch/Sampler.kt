@@ -147,6 +147,7 @@ object Sampler {
         sb.append("機型: ${Build.MODEL}  版本: ${Build.DISPLAY}  Android ${Build.VERSION.RELEASE}\n\n")
         sb.append("== 最近樣本 ==\n").append(Store.tailSamples(c, 12).joinToString("\n")).append("\n\n")
         if (ShizukuUtil.granted()) {
+            sb.append("== 過去 24 小時各 App 前景時間 ==\n").append(UsageInfo.top(c)).append("\n\n")
             sb.append("== batterystats ==\n")
             sb.append(ShizukuUtil.run(
                 "dumpsys batterystats | grep -iE \"Estimated power use|Uid u0a|Wake lock|Kernel Wake|Screen on|Time on battery|Discharge|Mobile radio|signal\" | head -700"

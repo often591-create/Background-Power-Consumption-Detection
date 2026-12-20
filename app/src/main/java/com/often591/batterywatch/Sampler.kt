@@ -12,8 +12,8 @@ import java.io.File
 /** 取一筆樣本，和上一筆比較算出這段時間的耗電率，異常時用 Shizuku 抓證據。 */
 object Sampler {
     private const val MIN_DT_MS = 5 * 60_000L
-    private const val EVENT_COOLDOWN_MS = 30 * 60_000L
-    private const val FORCE_SNAPSHOT_MS = 6 * 3600_000L
+    private const val EVENT_COOLDOWN_MS = 60 * 60_000L
+    private const val FORCE_SNAPSHOT_MS = 12 * 3600_000L
 
     @Synchronized
     fun sample(c: Context, reason: String) {
@@ -84,7 +84,7 @@ object Sampler {
         val force = !charging && now - lastEvent > FORCE_SNAPSHOT_MS
         if ((anomaly != null && now - lastEvent > EVENT_COOLDOWN_MS) || force) {
             p.edit().putLong("lastEvent", now).apply()
-            capture(c, now, anomaly ?: "定期快照（每 6 小時）", level, net, dataType, sigLevel, sigDbm)
+            capture(c, now, anomaly ?: "定期快照（每 12 小時）", level, net, dataType, sigLevel, sigDbm)
         }
 
         p.edit()

@@ -21,12 +21,16 @@ class WatchService : Service() {
     private val tick = object : Runnable {
         override fun run() {
             post("tick")
-            h.postDelayed(this, 10 * 60_000L)
+            h.postDelayed(this, TICK_MS)
         }
     }
     private val rcv = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
-            post(intent.action ?: "event")
+            val a = intent.action ?: "event"
+            post(a)
+            // 只在亮屏時才每 15 分鐘取樣；熄屏時不排任何計時器，完全不喚醒 CPU
+            h.removeCallbacks(tick)
+            if (a == Intent.ACTION_SCREEN_ON) h.postDelayed(tick, TICK_MS)
         }
     }
 
@@ -59,7 +63,9 @@ class WatchService : Service() {
             addAction(Intent.ACTION_POWER_DISCONNECTED)
         }
         registerReceiver(rcv, f)
-        h.post(tick)
+        post("start")
+        val pm = getSystemService(Context.POWER_SERVICE) as android.os.PowerManager
+        if (pm.isInteractive) h.postDelayed(tick, TICK_MS)
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int = START_STICKY
@@ -74,6 +80,7 @@ class WatchService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     companion object {
+        private const val TICK_MS = 15 * 60_000L
         fun start(c: Context) {
             Prefs.setRunning(c, true)
             c.startForegroundService(Intent(c, WatchService::class.java))

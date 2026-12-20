@@ -25,6 +25,8 @@ class MainActivity : Activity() {
     private lateinit var status: TextView
     private lateinit var summary: TextView
     private lateinit var verdict: TextView
+    private lateinit var cloudView: TextView
+    private lateinit var tokenEdit: EditText
     private lateinit var offEdit: EditText
     private lateinit var onEdit: EditText
 
@@ -90,6 +92,25 @@ class MainActivity : Activity() {
             toast("已儲存")
         })
 
+        root.addView(TextView(this).apply { text = "\nClaude 每日分析（每晚充電時自動上傳）"; textSize = 14f })
+        cloudView = TextView(this).apply { textSize = 13f; setPadding(0, dp(4), 0, dp(4)) }
+        root.addView(cloudView)
+        tokenEdit = EditText(this).apply {
+            hint = "貼上 GitHub token（只需貼一次）"
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+            setText(Cloud.token(this@MainActivity))
+        }
+        root.addView(tokenEdit)
+        root.addView(btn("儲存 token 並立即上傳、讀取分析") {
+            Cloud.setToken(this, tokenEdit.text.toString())
+            Thread {
+                Cloud.upload(applicationContext)
+                Cloud.fetchVerdict(applicationContext)
+                runOnUiThread { refresh() }
+            }.start()
+            toast("處理中…")
+        })
+
         root.addView(TextView(this).apply { text = "\n最近 24 小時平均耗電"; textSize = 14f })
         root.addView(summary)
         root.addView(btn("重新整理") { refresh() })
@@ -129,6 +150,12 @@ class MainActivity : Activity() {
         refresh()
     }
 
+    private fun showCloud() {
+        val v = Cloud.verdict(this)
+        cloudView.text = "上傳狀態：${Cloud.status(this)}\n" +
+            if (v.isEmpty()) "Claude 的分析：還沒有（上傳後的隔天早上會出現）" else "Claude 的分析：\n$v"
+    }
+
     private fun toast(s: String) = Toast.makeText(this, s, Toast.LENGTH_SHORT).show()
 
     private fun refresh() {
@@ -145,7 +172,11 @@ class MainActivity : Activity() {
         Thread {
             val s = buildSummary()
             val r = Analyzer.analyze(this)
-            runOnUiThread { summary.text = s; verdict.text = r.text() }
+            runOnUiThread { summary.text = s; verdict.text = r.text(); showCloud() }
+        }.start()
+        Thread {
+            Cloud.fetchVerdict(applicationContext)
+            runOnUiThread { showCloud() }
         }.start()
     }
 
@@ -178,19 +209,8 @@ class MainActivity : Activity() {
     }
 
     private fun share() {
-        val sb = StringBuilder()
-        sb.append("耗電記錄器報告 ${Store.timeStr(System.currentTimeMillis())}\n")
-        sb.append("機型: ${Build.MODEL}  系統: ${Build.DISPLAY}  Android ${Build.VERSION.RELEASE}\n")
-        sb.append("門檻: 熄屏 ${Prefs.offMa(this)} mA / 亮屏 ${Prefs.onMa(this)} mA\n\n")
-        sb.append("== 本機分析結論 ==\n").append(Analyzer.analyze(this).text()).append("\n\n")
-        sb.append("== 最近 24 小時統計 ==\n").append(buildSummary()).append("\n\n")
-        sb.append("== 樣本（最近 400 筆）==\n").append(Store.HEADER).append("\n")
-        sb.append(Store.tailSamples(this, 400).filter { !it.startsWith("ts,") }.joinToString("\n")).append("\n\n")
-        Store.eventFiles(this).takeLast(8).forEach {
-            sb.append("======== ${it.name} ========\n").append(it.readText()).append("\n")
-        }
         val out = File(Store.dir(this), "report.txt")
-        out.writeText(sb.toString())
+        out.writeText(Report.build(this, events = 8, samples = 400))
         val uri = FileProvider.getUriForFile(this, "$packageName.files", out)
         startActivity(Intent.createChooser(
             Intent(Intent.ACTION_SEND).setType("text/plain")

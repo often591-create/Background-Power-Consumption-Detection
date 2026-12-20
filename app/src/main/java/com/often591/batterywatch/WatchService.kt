@@ -28,7 +28,7 @@ class WatchService : Service() {
         override fun onReceive(context: Context, intent: Intent) {
             val a = intent.action ?: "event"
             post(a)
-            if (a == Intent.ACTION_POWER_CONNECTED) worker.execute { notifyReport() }
+            if (a == Intent.ACTION_POWER_CONNECTED) worker.execute { notifyReport(); cloudSync() }
             // 只在亮屏時才每 15 分鐘取樣；熄屏時不排任何計時器，完全不喚醒 CPU
             h.removeCallbacks(tick)
             if (a == Intent.ACTION_SCREEN_ON) h.postDelayed(tick, TICK_MS)
@@ -42,6 +42,15 @@ class WatchService : Service() {
     }
 
     /** 開始充電時，若距離上次通知超過 18 小時，就跳一則「今日耗電是否正常」的通知。 */
+    /** 開始充電時：一天最多上傳一次報告，並讀回 Claude 的分析。 */
+    private fun cloudSync() {
+        try {
+            val last = Prefs.of(this).getLong("lastUpload", 0L)
+            if (System.currentTimeMillis() - last > 18 * 3600_000L) Cloud.upload(this)
+            Cloud.fetchVerdict(this)
+        } catch (e: Throwable) { }
+    }
+
     private fun notifyReport() {
         try {
             val p = Prefs.of(this)

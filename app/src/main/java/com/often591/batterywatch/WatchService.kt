@@ -28,6 +28,7 @@ class WatchService : Service() {
         override fun onReceive(context: Context, intent: Intent) {
             val a = intent.action ?: "event"
             post(a)
+            if (a == Intent.ACTION_POWER_CONNECTED) worker.execute { notifyReport() }
             // 只在亮屏時才每 15 分鐘取樣；熄屏時不排任何計時器，完全不喚醒 CPU
             h.removeCallbacks(tick)
             if (a == Intent.ACTION_SCREEN_ON) h.postDelayed(tick, TICK_MS)
@@ -40,9 +41,35 @@ class WatchService : Service() {
         }
     }
 
+    /** 開始充電時，若距離上次通知超過 18 小時，就跳一則「今日耗電是否正常」的通知。 */
+    private fun notifyReport() {
+        try {
+            val p = Prefs.of(this)
+            val now = System.currentTimeMillis()
+            if (now - p.getLong("lastNotify", 0L) < 18 * 3600_000L) return
+            val r = Analyzer.analyze(this)
+            if (r.level == 3) return
+            p.edit().putLong("lastNotify", now).apply()
+            val pi = android.app.PendingIntent.getActivity(
+                this, 0, Intent(this, MainActivity::class.java),
+                android.app.PendingIntent.FLAG_IMMUTABLE
+            )
+            val n = Notification.Builder(this, "bw_report")
+                .setContentTitle(r.title)
+                .setContentText(r.lines.firstOrNull() ?: "")
+                .setStyle(Notification.BigTextStyle().bigText(r.lines.joinToString("\n")))
+                .setSmallIcon(android.R.drawable.ic_lock_idle_charging)
+                .setContentIntent(pi).setAutoCancel(true).build()
+            getSystemService(NotificationManager::class.java).notify(2, n)
+        } catch (e: Throwable) { }
+    }
+
     override fun onCreate() {
         super.onCreate()
         val nm = getSystemService(NotificationManager::class.java)
+        nm.createNotificationChannel(
+            NotificationChannel("bw_report", "每日耗電結論", NotificationManager.IMPORTANCE_DEFAULT)
+        )
         nm.createNotificationChannel(
             NotificationChannel("bw", "耗電記錄", NotificationManager.IMPORTANCE_MIN)
         )

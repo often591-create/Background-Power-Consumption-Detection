@@ -24,6 +24,7 @@ import java.io.File
 class MainActivity : Activity() {
     private lateinit var status: TextView
     private lateinit var summary: TextView
+    private lateinit var verdict: TextView
     private lateinit var offEdit: EditText
     private lateinit var onEdit: EditText
 
@@ -45,6 +46,8 @@ class MainActivity : Activity() {
         }
         status = TextView(this).apply { textSize = 15f }
         summary = TextView(this).apply { textSize = 13f; setPadding(0, dp(8), 0, dp(8)) }
+        verdict = TextView(this).apply { textSize = 16f; setPadding(0, 0, 0, dp(10)); text = "分析中…" }
+        root.addView(verdict)
         root.addView(status)
         root.addView(btn("① 授權 Shizuku") {
             if (!ShizukuUtil.available()) toast("請先啟動 Shizuku App")
@@ -141,7 +144,8 @@ class MainActivity : Activity() {
             "Shizuku：$shz\n不限制電池：$ign\n已存異常證據：$events 份"
         Thread {
             val s = buildSummary()
-            runOnUiThread { summary.text = s }
+            val r = Analyzer.analyze(this)
+            runOnUiThread { summary.text = s; verdict.text = r.text() }
         }.start()
     }
 
@@ -178,6 +182,7 @@ class MainActivity : Activity() {
         sb.append("耗電記錄器報告 ${Store.timeStr(System.currentTimeMillis())}\n")
         sb.append("機型: ${Build.MODEL}  系統: ${Build.DISPLAY}  Android ${Build.VERSION.RELEASE}\n")
         sb.append("門檻: 熄屏 ${Prefs.offMa(this)} mA / 亮屏 ${Prefs.onMa(this)} mA\n\n")
+        sb.append("== 本機分析結論 ==\n").append(Analyzer.analyze(this).text()).append("\n\n")
         sb.append("== 最近 24 小時統計 ==\n").append(buildSummary()).append("\n\n")
         sb.append("== 樣本（最近 400 筆）==\n").append(Store.HEADER).append("\n")
         sb.append(Store.tailSamples(this, 400).filter { !it.startsWith("ts,") }.joinToString("\n")).append("\n\n")

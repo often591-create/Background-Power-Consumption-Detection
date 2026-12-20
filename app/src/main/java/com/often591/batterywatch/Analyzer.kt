@@ -2,17 +2,19 @@ package com.often591.batterywatch
 
 import android.content.Context
 
-/** 本機規則分析：看最近 24 小時的耗電是否正常（不需要網路、不需要帳號）。 */
+/** 本機分析：把最近 24 小時和你自己前幾天的耗電比較（不需要網路、不需要帳號）。 */
 object Analyzer {
     class Result(val level: Int, val title: String, val lines: List<String>) {
         fun text(): String = title + "\n" + lines.joinToString("\n")
     }
 
-    // 經驗值（非官方標準）：旗艦機熄屏待機約 15–35 mA，亮屏一般使用約 350–650 mA
-    private const val OFF_WARN = 35.0
-    private const val OFF_BAD = 60.0
-    private const val ON_WARN = 650.0
-    private const val ON_BAD = 900.0
+    // 耗電沒有統一標準，會隨訊號、亮度、App、使用習慣變化。
+    // 所以主要和「你自己前幾天的平均」比；基準還沒累積夠之前，只對極端值提醒。
+    private const val OFF_EXTREME = 100.0   // 熄屏超過這個值才在沒有基準時提醒
+    private const val ON_EXTREME = 1200.0
+    private const val REL_WARN = 1.3
+    private const val REL_BAD = 1.6
+    private const val DAY_MS = 24 * 3600_000L
 
     fun analyze(c: Context): Result {
         val f = Store.samples(c)
@@ -24,10 +26,21 @@ object Analyzer {
         var weakDt = 0L
         var lastCc = 0L
         var lastLevel = 0
+        val now = System.currentTimeMillis()
+        val offDtK = LongArray(8); val offMahK = DoubleArray(8)
+        val onDtK = LongArray(8); val onMahK = DoubleArray(8)
         f.readLines().drop(1).forEach { l ->
             val p = l.split(",")
             if (p.size < 16) return@forEach
             val ts = p[0].toLongOrNull() ?: return@forEach
+            if (p[11].isNotEmpty()) {
+                val k = ((now - ts) / DAY_MS).toInt()
+                val d0 = p[13].toLongOrNull()
+                val m0 = p[14].toDoubleOrNull()
+                if (k in 0..7 && d0 != null && m0 != null) {
+                    if (p[11] == "off") { offDtK[k] += d0; offMahK[k] += m0 } else { onDtK[k] += d0; onMahK[k] += m0 }
+                }
+            }
             if (ts < since) return@forEach
             if (p[5] == "false") {
                 lastCc = p[4].toLongOrNull() ?: lastCc
@@ -57,20 +70,33 @@ object Analyzer {
         var level = 0
         val lines = ArrayList<String>()
 
+        // 個人基準：前幾天（每天至少 2 小時資料）的中位數
+        fun baseline(dtK: LongArray, mahK: DoubleArray, minH: Double): Pair<Double, Int> {
+            val rates = (1..7).filter { dtK[it] / 3600000.0 >= minH }
+                .map { mahK[it] / (dtK[it] / 3600000.0) }.sorted()
+            if (rates.isEmpty()) return Pair(0.0, 0)
+            val med = if (rates.size % 2 == 1) rates[rates.size / 2] else (rates[rates.size / 2 - 1] + rates[rates.size / 2]) / 2
+            return Pair(med, rates.size)
+        }
+        fun judge(name: String, r: Double, h: Double, base: Pair<Double, Int>, extreme: Double): Int {
+            val (b0, n) = base
+            val lv: Int
+            if (n >= 2) {
+                lv = if (r <= b0 * REL_WARN) 0 else if (r <= b0 * REL_BAD) 1 else 2
+                lines.add("%s：平均 %.0f mA（%.1f 小時），你前 %d 天的常態約 %.0f mA %s".format(
+                    name, r, h, n, b0, when (lv) { 0 -> "✓ 在常態內"; 1 -> "⚠ 比常態高"; else -> "❌ 明顯高於常態" }))
+            } else {
+                lv = if (r > extreme) 2 else 0
+                lines.add("%s：平均 %.0f mA（%.1f 小時）。還在累積你自己的基準（需要 2 天以上），先看數字%s".format(
+                    name, r, h, if (lv == 2) "，這個數值已經很高" else ""))
+            }
+            return lv
+        }
         if (offH >= 1.0) {
-            val r = offMah / offH
-            val lv = if (r <= OFF_WARN) 0 else if (r <= OFF_BAD) 1 else 2
-            level = maxOf(level, lv)
-            lines.add("熄屏待機：平均 %.0f mA（共 %.1f 小時）%s".format(
-                r, offH, when (lv) { 0 -> " ✓ 正常"; 1 -> " ⚠ 偏高"; else -> " ❌ 異常" }))
+            level = maxOf(level, judge("熄屏待機", offMah / offH, offH, baseline(offDtK, offMahK, 2.0), OFF_EXTREME))
         } else lines.add("熄屏資料只有 %.1f 小時，暫不判斷待機耗電".format(offH))
-
         if (onH >= 0.5) {
-            val r = onMah / onH
-            val lv = if (r <= ON_WARN) 0 else if (r <= ON_BAD) 1 else 2
-            level = maxOf(level, lv)
-            lines.add("亮屏使用：平均 %.0f mA（共 %.1f 小時）%s".format(
-                r, onH, when (lv) { 0 -> " ✓ 正常"; 1 -> " ⚠ 偏高"; else -> " ❌ 異常" }))
+            level = maxOf(level, judge("亮屏使用", onMah / onH, onH, baseline(onDtK, onMahK, 1.0), ON_EXTREME))
         } else lines.add("亮屏資料只有 %.1f 小時，暫不判斷亮屏耗電".format(onH))
 
         // 行動數據 vs WiFi（熄屏）
@@ -79,7 +105,7 @@ object Analyzer {
         if (offMobH >= 1.0 && offWifiH >= 1.0) {
             val rm = sumMah { it == "off|mobile" } / offMobH
             val rw = sumMah { it == "off|wifi" } / offWifiH
-            if (rm > rw * 1.5 && rm > OFF_WARN) {
+            if (rm > rw * 1.5 && rm - rw > 10) {
                 level = maxOf(level, 1)
                 lines.add("⚠ 熄屏時用行動數據（%.0f mA）比 WiFi（%.0f mA）耗電明顯多，可能和訊號／基地台有關".format(rm, rw))
             } else lines.add("熄屏：行動數據 %.0f mA、WiFi %.0f mA，沒有明顯差異".format(rm, rw))

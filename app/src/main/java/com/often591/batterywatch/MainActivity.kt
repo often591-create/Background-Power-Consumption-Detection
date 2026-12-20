@@ -72,7 +72,7 @@ class MainActivity : Activity() {
             refresh()
         })
 
-        root.addView(TextView(this).apply { text = "\n異常門檻（超過就自動存證據）"; textSize = 14f })
+        root.addView(TextView(this).apply { text = "\n自動存證據的門檻（只影響要不要存證據，不影響上面的結論）"; textSize = 14f })
         offEdit = EditText(this).apply {
             inputType = InputType.TYPE_CLASS_NUMBER; hint = "熄屏 mA"
             setText(Prefs.offMa(this@MainActivity).toInt().toString())

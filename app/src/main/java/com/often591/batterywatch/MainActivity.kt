@@ -27,8 +27,6 @@ class MainActivity : Activity() {
     private lateinit var verdict: TextView
     private lateinit var cloudView: TextView
     private lateinit var tokenEdit: EditText
-    private lateinit var offEdit: EditText
-    private lateinit var onEdit: EditText
 
     private val permListener = Shizuku.OnRequestPermissionResultListener { _, _ -> runOnUiThread { refresh() } }
     private val binderListener = Shizuku.OnBinderReceivedListener { runOnUiThread { refresh() } }
@@ -70,26 +68,6 @@ class MainActivity : Activity() {
         root.addView(btn("開始 / 停止背景記錄") {
             if (Prefs.running(this)) WatchService.stop(this) else WatchService.start(this)
             refresh()
-        })
-
-        root.addView(TextView(this).apply { text = "\n自動存證據的門檻（只影響要不要存證據，不影響上面的結論）"; textSize = 14f })
-        offEdit = EditText(this).apply {
-            inputType = InputType.TYPE_CLASS_NUMBER; hint = "熄屏 mA"
-            setText(Prefs.offMa(this@MainActivity).toInt().toString())
-        }
-        onEdit = EditText(this).apply {
-            inputType = InputType.TYPE_CLASS_NUMBER; hint = "亮屏 mA"
-            setText(Prefs.onMa(this@MainActivity).toInt().toString())
-        }
-        root.addView(TextView(this).apply { text = "熄屏平均電流 mA（預設 80，約每小時 1.3%）" })
-        root.addView(offEdit)
-        root.addView(TextView(this).apply { text = "亮屏平均電流 mA（預設 900）" })
-        root.addView(onEdit)
-        root.addView(btn("儲存門檻") {
-            Prefs.of(this).edit()
-                .putFloat("offMa", offEdit.text.toString().toFloatOrNull() ?: 80f)
-                .putFloat("onMa", onEdit.text.toString().toFloatOrNull() ?: 900f).apply()
-            toast("已儲存")
         })
 
         root.addView(TextView(this).apply { text = "\nClaude 每日分析（每晚充電時自動上傳）"; textSize = 14f })

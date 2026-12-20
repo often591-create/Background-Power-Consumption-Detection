@@ -48,8 +48,22 @@ object Store {
 
 object Prefs {
     fun of(c: Context) = c.getSharedPreferences("bw", Context.MODE_PRIVATE)
-    fun offMa(c: Context) = of(c).getFloat("offMa", 80f)
-    fun onMa(c: Context) = of(c).getFloat("onMa", 900f)
+    // 自動門檻：用自己手機的歷史中位數 ×1.8；資料不足時用保守預設值
+    fun offMa(c: Context) = autoLimit(c, "off", 80f, 50f)
+    fun onMa(c: Context) = autoLimit(c, "on", 900f, 600f)
+
+    private fun autoLimit(c: Context, state: String, default: Float, floor: Float): Float {
+        return try {
+            val rates = Store.tailSamples(c, 1500).mapNotNull { l ->
+                val p = l.split(",")
+                if (p.size < 16 || p[11] != state) return@mapNotNull null
+                val dt = p[13].toLongOrNull() ?: return@mapNotNull null
+                if (dt < 5 * 60_000L) return@mapNotNull null
+                p[15].toFloatOrNull()
+            }.sorted()
+            if (rates.size < 10) default else maxOf(floor, rates[rates.size / 2] * 1.8f)
+        } catch (e: Throwable) { default }
+    }
     fun running(c: Context) = of(c).getBoolean("running", false)
     fun setRunning(c: Context, v: Boolean) = of(c).edit().putBoolean("running", v).apply()
 }

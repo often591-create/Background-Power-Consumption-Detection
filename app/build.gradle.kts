@@ -11,8 +11,8 @@ android {
         applicationId = "com.often591.batterywatch"
         minSdk = 26
         targetSdk = 34
-        versionCode = 5
-        versionName = "1.4"
+        versionCode = 6
+        versionName = "1.5"
     }
 
     // 固定簽名：workflow 會從 keystore.b64 還原 bw.jks，讓每次更新都能覆蓋安裝

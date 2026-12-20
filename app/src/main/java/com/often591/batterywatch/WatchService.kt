@@ -35,6 +35,16 @@ class WatchService : Service() {
         }
     }
 
+    @Volatile private var lastNet = ""
+    private val netCb = object : android.net.ConnectivityManager.NetworkCallback() {
+        override fun onCapabilitiesChanged(n: android.net.Network, c: android.net.NetworkCapabilities) { netCheck() }
+        override fun onLost(n: android.net.Network) { netCheck() }
+    }
+    private fun netCheck() {
+        val t = try { Sampler.netType(applicationContext) } catch (e: Throwable) { return }
+        if (t != lastNet) { lastNet = t; post("netchange") }
+    }
+
     private fun post(reason: String) {
         worker.execute {
             try { Sampler.sample(applicationContext, reason) } catch (e: Throwable) { }
@@ -99,6 +109,11 @@ class WatchService : Service() {
             addAction(Intent.ACTION_POWER_DISCONNECTED)
         }
         registerReceiver(rcv, f)
+        lastNet = try { Sampler.netType(this) } catch (e: Throwable) { "" }
+        try {
+            (getSystemService(Context.CONNECTIVITY_SERVICE) as android.net.ConnectivityManager)
+                .registerDefaultNetworkCallback(netCb)
+        } catch (e: Throwable) { }
         post("start")
         val pm = getSystemService(Context.POWER_SERVICE) as android.os.PowerManager
         if (pm.isInteractive) h.postDelayed(tick, TICK_MS)
@@ -109,6 +124,7 @@ class WatchService : Service() {
     override fun onDestroy() {
         h.removeCallbacksAndMessages(null)
         try { unregisterReceiver(rcv) } catch (e: Throwable) { }
+        try { (getSystemService(Context.CONNECTIVITY_SERVICE) as android.net.ConnectivityManager).unregisterNetworkCallback(netCb) } catch (e: Throwable) { }
         worker.shutdown()
         super.onDestroy()
     }

@@ -26,6 +26,7 @@ class MainActivity : Activity() {
     private lateinit var summary: TextView
     private lateinit var verdict: TextView
     private lateinit var cloudView: TextView
+    private lateinit var measureBtn: Button
     private lateinit var tokenEdit: EditText
 
     private val permListener = Shizuku.OnRequestPermissionResultListener { _, _ -> runOnUiThread { refresh() } }
@@ -69,6 +70,20 @@ class MainActivity : Activity() {
             if (Prefs.running(this)) WatchService.stop(this) else WatchService.start(this)
             refresh()
         })
+
+        measureBtn = btn("") { }
+        measureBtn.setOnClickListener {
+            if (!Prefs.running(this)) { toast("請先按「開始背景記錄」"); return@setOnClickListener }
+            if (!Sampler.measuring(this)) {
+                Thread { Sampler.measureStart(applicationContext); runOnUiThread { toast("開始量測，去用你的 App 吧，用完回來按結束"); refresh() } }.start()
+            } else {
+                Thread {
+                    val r = Sampler.measureEnd(applicationContext)
+                    runOnUiThread { android.app.AlertDialog.Builder(this).setTitle("這段期間的耗電").setMessage(r).setPositiveButton("好", null).show(); refresh() }
+                }.start()
+            }
+        }
+        root.addView(measureBtn)
 
         root.addView(TextView(this).apply { text = "\nClaude 每日分析（每晚充電時自動上傳）"; textSize = 14f })
         cloudView = TextView(this).apply { textSize = 13f; setPadding(0, dp(4), 0, dp(4)) }
@@ -137,6 +152,7 @@ class MainActivity : Activity() {
     private fun toast(s: String) = Toast.makeText(this, s, Toast.LENGTH_SHORT).show()
 
     private fun refresh() {
+        measureBtn.text = if (Sampler.measuring(this)) "■ 結束量測並看結果" else "▶ 開始量測一段（先按這個，再去用某個 App）"
         val shz = when {
             !ShizukuUtil.available() -> "未啟動（請開 Shizuku）"
             !ShizukuUtil.granted() -> "已啟動，尚未授權"

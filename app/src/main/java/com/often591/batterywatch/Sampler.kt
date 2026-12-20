@@ -93,7 +93,53 @@ object Sampler {
             .putString("lastNet", net).apply()
     }
 
-    private fun capture(
+    fun measureStart(c: Context) {
+        sample(c, "measure_start")
+        Prefs.of(c).edit().putLong("mStart", System.currentTimeMillis()).apply()
+    }
+
+    fun measuring(c: Context) = Prefs.of(c).getLong("mStart", 0L) > 0L
+
+    /** 結束手動量測：回傳這段期間的耗電結果文字，並存進紀錄（會一起上傳）。 */
+    fun measureEnd(c: Context): String {
+        val p = Prefs.of(c)
+        val start = p.getLong("mStart", 0L)
+        if (start <= 0L) return "還沒開始量測"
+        sample(c, "measure_end")
+        val end = System.currentTimeMillis()
+        p.edit().putLong("mStart", 0L).apply()
+        val dt = HashMap<String, Long>(); val mah = HashMap<String, Double>()
+        var totDt = 0L; var totMah = 0.0
+        Store.tailSamples(c, 3000).forEach { l ->
+            val f = l.split(",")
+            if (f.size < 16) return@forEach
+            val ts = f[0].toLongOrNull() ?: return@forEach
+            if (ts <= start || ts > end) return@forEach
+            val d = f[13].toLongOrNull() ?: return@forEach
+            val m = f[14].toDoubleOrNull() ?: return@forEach
+            if (d <= 0) return@forEach
+            val k = (if (f[11] == "on") "亮屏" else "熄屏") + " " + f[12]
+            dt[k] = (dt[k] ?: 0L) + d; mah[k] = (mah[k] ?: 0.0) + m
+            totDt += d; totMah += m
+        }
+        val sb = StringBuilder()
+        sb.append("量測 ${Store.timeStr(start)} → ${Store.timeStr(end)}（共 ${(end - start) / 60000} 分鐘）\n")
+        if (totDt < 60_000L) {
+            sb.append("有效資料太少（可能中途有充電）")
+        } else {
+            sb.append("合計 ${"%.1f".format(totMah)} mAh，平均 ${"%.0f".format(totMah / (totDt / 3600000.0))} mA\n")
+            dt.keys.sorted().forEach { k ->
+                val h = dt[k]!! / 3600000.0
+                sb.append("・$k：${dt[k]!! / 60000} 分，${"%.0f".format(mah[k]!! / h)} mA\n")
+            }
+        }
+        capture(c, end, "手動量測結束", 0, netType(c), "?", -1, 0)
+        val old = p.getString("measures", "") ?: ""
+        p.edit().putString("measures", (listOf(sb.toString().trim()) + old.split("\n---\n").filter { it.isNotBlank() }).take(15).joinToString("\n---\n")).apply()
+        return sb.toString().trim()
+    }
+
+    fun capture(
         c: Context, ts: Long, why: String, level: Int, net: String, dataType: String, sigLevel: Int, sigDbm: Int
     ) {
         val sb = StringBuilder()
@@ -119,7 +165,7 @@ object Sampler {
         Store.eventFiles(c).dropLast(40).forEach { it.delete() }
     }
 
-    private fun netType(c: Context): String {
+    fun netType(c: Context): String {
         return try {
             val cm = c.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
             val caps = cm.getNetworkCapabilities(cm.activeNetwork)

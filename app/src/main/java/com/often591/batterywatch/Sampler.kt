@@ -67,7 +67,8 @@ object Sampler {
             now, Store.timeStr(now), reason.substringAfterLast('.'), level, cc, charging, screen,
             net, dataType, sigLevel, sigDbm,
             ivScreen, ivNet, if (valid) dt else 0, if (valid) "%.1f".format(dmAh) else "",
-            if (valid) "%.0f".format(rate) else ""
+            if (valid) "%.0f".format(rate) else "",
+            bright(c)
         ).joinToString(",")
         Store.appendSample(c, line)
 
@@ -92,6 +93,14 @@ object Sampler {
             .putBoolean("lastCharging", charging).putBoolean("lastScreen", screen)
             .putString("lastNet", net).apply()
     }
+
+    /** 螢幕亮度原始值,與是否自動亮度（不需權限）。 */
+    private fun bright(c: Context): String = try {
+        val cr = c.contentResolver
+        val b = android.provider.Settings.System.getInt(cr, android.provider.Settings.System.SCREEN_BRIGHTNESS, -1)
+        val a = android.provider.Settings.System.getInt(cr, android.provider.Settings.System.SCREEN_BRIGHTNESS_MODE, 0)
+        "$b,$a"
+    } catch (e: Throwable) { "-1,0" }
 
     fun measureStart(c: Context) {
         sample(c, "measure_start")

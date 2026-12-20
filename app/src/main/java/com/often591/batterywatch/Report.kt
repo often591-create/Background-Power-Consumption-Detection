@@ -13,7 +13,7 @@ object Report {
         sb.append("== 過去 24 小時各 App 前景使用時間 ==\n").append(UsageInfo.top(c)).append("\n\n")
         val ms = Prefs.of(c).getString("measures", "") ?: ""
         if (ms.isNotBlank()) sb.append("== 手動量測紀錄 ==\n").append(ms).append("\n\n")
-        sb.append("== 樣本（最近 $samples 筆）==\n").append(Store.HEADER).append("\n")
+        sb.append("== 樣本（最近 $samples 筆；bright=亮度原始值，autoBright=1 表自動亮度）==\n").append(Store.HEADER).append("\n")
         sb.append(Store.tailSamples(c, samples).filter { !it.startsWith("ts,") }.joinToString("\n")).append("\n\n")
         Store.eventFiles(c).takeLast(events).forEach {
             sb.append("======== ${it.name} ========\n").append(it.readText()).append("\n")

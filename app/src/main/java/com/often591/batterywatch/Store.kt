@@ -8,7 +8,7 @@ import java.util.Locale
 
 object Store {
     const val HEADER = "ts,time,reason,level,chargeUAh,charging,screen,net,dataType,sigLevel,sigDbm," +
-        "ivScreen,ivNet,dtMs,dmAh,rateMA"
+        "ivScreen,ivNet,dtMs,dmAh,rateMA,bright,autoBright"
 
     fun dir(c: Context): File = (c.getExternalFilesDir(null) ?: c.filesDir).also { it.mkdirs() }
     fun samples(c: Context) = File(dir(c), "samples.csv")
@@ -22,6 +22,10 @@ object Store {
     fun appendSample(c: Context, line: String) {
         val f = samples(c)
         if (!f.exists() || f.length() == 0L) f.writeText(HEADER + "\n")
+        else {
+            val all = f.readLines()
+            if (all.isNotEmpty() && all[0] != HEADER && all[0].startsWith("ts,")) f.writeText(HEADER + "\n" + all.drop(1).joinToString("\n") + "\n")
+        }
         f.appendText(line + "\n")
         // 簡單限制大小：超過約 3MB 就只留後半
         if (f.length() > 3_000_000) {
